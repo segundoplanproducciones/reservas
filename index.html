@@ -914,7 +914,7 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
       var eo = origen.error(); if (eo) { add(err, msgBox('bad', eo)); origen.foco(); return; }
       var td = tel.datos(), od = origen.datos();
       boton.disabled = true; boton.textContent = 'Reservando…';
-      call({ a: 'reservar', funcionId: f.id, nombre: n, apellido: ap, area: td.area, numero: td.numero, email: m, provincia: od.provincia, departamento: od.departamento, pais: od.pais, cantidad: cant.get(), novedades: nov.checked, hp: hp.value, ms: Date.now() - S.tForm })
+      call({ a: 'reservar', funcionId: f.id, nombre: n, apellido: ap, area: td.area, numero: td.numero, email: m, provincia: od.provincia, departamento: od.departamento, pais: od.pais, cantidad: cant.get(), novedades: nov.checked, hp: hp.value, ms: Date.now() - S.tForm, conImagen: true })
         .then(function (r) { origen.recordar(); LS.set('ftvs_datos', { n: n, ap: ap, area: tel.area.value, num: tel.num.value, m: m }); guardarMia(r.ticket); vistaTicket(r.ticket, { nueva: true }); })
         .catch(function (e) {
           boton.disabled = false; boton.textContent = 'Reservar ' + plural(cant.get(), 'entrada', 'entradas');
@@ -1106,15 +1106,42 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
     if (im.complete) ir(); else { im.onload = ir; setTimeout(ir, 1500); }
   }
 
+  /** El mail de la entrada sale con su imagen: la página la manda apenas la dibuja (si falla, el mail sale igual sin imagen). */
+  function mandarEntradaPorMail(t, canvas, aviso, tomada) {
+    var img = '';
+    try { img = (canvas.toDataURL('image/jpeg', 0.84).split(',')[1]) || ''; } catch (e) {}
+    var listo = function (r) {
+      t.mailPendiente = false;
+      var salio = !!(r && (r.ya || r.copiaMail));
+      if (r && r.copiaA) t.copiaA = r.copiaA;
+      t.copiaMail = salio;
+      if (!aviso) return;
+      aviso.innerHTML = '';
+      if (tomada) add(aviso, salio ? 'También le llegó la entrada por mail a ' : 'No se pudo mandar el mail a ', el('b', null, t.copiaA || 'su mail'), salio ? '.' : '. Mandale la entrada por WhatsApp.');
+      else if (salio) add(aviso, 'Te mandamos tu entrada a ', el('b', null, t.copiaA || 'tu mail'), ' desde ', el('b', null, t.remitenteMail || 'la cuenta del festival'), '. Si no la ves en unos minutos, fijate en Spam o Promociones y tocá "No es spam". Igual, tu entrada es esta: guardala o descargala.');
+      else add(aviso, 'Esta vez no pudimos mandarte la copia por mail. Tu entrada es esta: tocá ', el('b', null, 'Descargar'), ' y guardala, o entrá después a "Mis entradas" desde este mismo celular.');
+    };
+    call({ a: 'mailEntrada', codigo: t.codigo, img: img }).then(listo, function () {
+      if (!aviso) return;
+      aviso.innerHTML = '';
+      add(aviso, 'En unos minutos te llega la entrada por mail a ', el('b', null, t.copiaA || 'tu mail'), '. Igual, tu entrada es esta: guardala o descargala.');
+    });
+  }
+
   /** Todo lo que acompaña a una entrada: imagen, botones, cantidad, notas, alias, link. */
   function contenidoTicket(t, opts) {
     opts = opts || {};
     var cont = el('div', null, spin());
-    var avisos = el('div');
-    if (opts.tomada) add(avisos, msgBox('ok', 'Entrada creada para ' + t.nombre + '.' + (t.copiaMail ? ' También le llegó por mail.' : '')));
+    var avisos = el('div'), avisoMail = null;
+    var subirMail = !!(opts.nueva && t.mailPendiente);
+    if (opts.tomada) {
+      add(avisos, msgBox('ok', 'Entrada creada para ' + t.nombre + '.' + (t.copiaMail ? ' También le llegó por mail.' : '')));
+      if (subirMail) add(avisos, avisoMail = el('div', { class: 'msg info' }, 'Le estamos mandando la entrada por mail a ', el('b', null, t.copiaA), '…'));
+    }
     else if (opts.nueva) {
       add(avisos, msgBox('ok', '¡Listo! Tu reserva está confirmada.'));
-      if (t.copiaMail) add(avisos, el('div', { class: 'msg info' }, 'Te mandamos una copia a ', el('b', null, t.copiaA || 'tu mail'), ' desde ', el('b', null, t.remitenteMail || 'la cuenta del festival'), '. Si no la ves en unos minutos, fijate en Spam o Promociones y tocá "No es spam". Igual, tu entrada es esta: guardala o descargala.'));
+      if (subirMail) add(avisos, avisoMail = el('div', { class: 'msg info' }, 'Te estamos mandando tu entrada por mail a ', el('b', null, t.copiaA || 'tu mail'), '…'));
+      else if (t.copiaMail) add(avisos, el('div', { class: 'msg info' }, 'Te mandamos una copia a ', el('b', null, t.copiaA || 'tu mail'), ' desde ', el('b', null, t.remitenteMail || 'la cuenta del festival'), '. Si no la ves en unos minutos, fijate en Spam o Promociones y tocá "No es spam". Igual, tu entrada es esta: guardala o descargala.'));
       else add(avisos, el('div', { class: 'msg info' }, 'Esta vez no pudimos mandarte la copia por mail. Tu entrada es esta: tocá ', el('b', null, 'Descargar'), ' y guardala, o entrá después a "Mis entradas" desde este mismo celular.'));
     }
     if (t.estado === 'CANCELADA') add(avisos, msgBox('bad', 'Esta reserva está cancelada.'));
@@ -1154,6 +1181,7 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
       seguinos()));
 
     dibujarEntrada(t).then(function (canvas) {
+      if (subirMail) { subirMail = false; mandarEntradaPorMail(t, canvas, avisoMail, opts.tomada); }
       var url = canvas.toDataURL('image/png');
       cont.innerHTML = '';
       add(cont, el('img', { class: 'ticketimg', src: url, alt: 'Entrada ' + t.obra + ' · ' + t.codigo, id: 'ticketimg' }));
@@ -2079,7 +2107,7 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
         var td = tel.vacio() ? { area: '', numero: '' } : tel.datos();
         b.disabled = true; b.textContent = 'Creando…';
         var odTR = origenTR.datos();
-        scall({ a: 'staffReservar', funcionId: sel.value, nombre: nombre.value, apellido: apellido.value, area: td.area, numero: td.numero, email: mail.value, provincia: odTR.provincia, departamento: odTR.departamento, pais: odTR.pais, cantidad: cant.get(), forzar: forzar.checked })
+        scall({ a: 'staffReservar', funcionId: sel.value, nombre: nombre.value, apellido: apellido.value, area: td.area, numero: td.numero, email: mail.value, provincia: odTR.provincia, departamento: odTR.departamento, pais: odTR.pais, cantidad: cant.get(), forzar: forzar.checked, conImagen: true })
           .then(function (r) { vistaTicket(r.ticket, { nueva: true, tomada: true }); })
           .catch(function (e) { b.disabled = false; b.textContent = 'Crear entrada de ' + cant.get(); if (e.code !== 'PERM') add(err, msgBox('bad', e.msg || 'No se pudo crear.')); });
       } },
