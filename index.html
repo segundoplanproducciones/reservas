@@ -338,6 +338,16 @@ video.vivo{width:100%;border-radius:18px;background:#2a0b1d;display:block;aspect
 }
 @media (min-width:960px) and (min-height:1000px){main .tk-img{position:sticky;top:18px}}
 @media (max-width:959px){.tk-av,.tk-img,.tk-info,.form-grid .info{display:block}}
+
+/* Botón flotante de WhatsApp (consultas) — solo en las vistas del público */
+.wa-fab{position:fixed;right:16px;bottom:18px;z-index:40;display:none;align-items:center;gap:10px;padding:0;width:56px;height:56px;justify-content:center;border-radius:999px;background:var(--g-menta);color:var(--ciruela);text-decoration:none;font:700 15px Montserrat,system-ui,sans-serif;box-shadow:0 10px 28px rgba(30,5,20,.45),0 0 0 2px rgba(251,246,241,.35) inset;transition:transform .15s,filter .15s}
+.wa-fab svg{width:26px;height:26px;flex:none}
+.wa-fab span{display:none}
+.wa-fab:hover{transform:translateY(-2px);filter:brightness(1.05)}
+body.con-wa .wa-fab{display:inline-flex}
+body.con-wa main{padding-bottom:92px}
+@media (min-width:960px){.wa-fab{width:auto;height:auto;padding:13px 20px 13px 16px;right:28px;bottom:28px}.wa-fab span{display:inline}}
+@media print{.wa-fab{display:none!important}}
 </style>
 </head>
 <body>
@@ -443,9 +453,31 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
   function $(id) { return document.getElementById(id); }
   // Vistas del público: en la computadora usan todo el ancho (en el celular se ven igual que siempre)
   var VISTAS_ANCHAS = ['inicio', 'mis', 'form', 'ticket'];
+  /* WhatsApp del festival a mano: botón flotante en las pantallas del público (inicio, reservar, entrada, mis entradas) */
+  function botonWhatsApp() {
+    var wa = S.info && S.info.whatsapp;
+    var b = $('wa-fab');
+    var mostrar = !!wa && VISTAS_ANCHAS.indexOf(S.vista) >= 0;
+    document.body.classList.toggle('con-wa', mostrar);
+    if (!mostrar) return;
+    var texto = '¡Hola! Tengo una consulta sobre las reservas del ' + ((S.info && S.info.festival) || 'Festival Teatro de Verano Sanlorencino') + '.';
+    if (S.vista === 'ticket' && S.ticketActual && S.ticketActual.codigo) texto = '¡Hola! Tengo una consulta sobre mi reserva ' + S.ticketActual.codigo + ' (' + S.ticketActual.obra + ').';
+    var href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(texto);
+    if (!b) {
+      b = document.createElement('a');
+      b.id = 'wa-fab'; b.className = 'wa-fab'; b.target = '_blank'; b.rel = 'noopener';
+      b.setAttribute('aria-label', 'Escribinos por WhatsApp');
+      // logo oficial de WhatsApp (glifo de Meta, vía simple-icons), monocromo en el color del botón
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg><span>¿Dudas? WhatsApp</span>';
+      document.body.appendChild(b);
+    }
+    b.href = href;
+  }
+
   function mount() {
     var a = $('app'); a.innerHTML = '';
     try { document.body.classList.toggle('ancha', VISTAS_ANCHAS.indexOf(S.vista) >= 0); document.body.setAttribute('data-vista', S.vista || ''); } catch (e) {}
+    try { botonWhatsApp(); } catch (e) {}
     for (var i = 0; i < arguments.length; i++) add(a, arguments[i]);
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -1216,7 +1248,7 @@ document.write('<script src="config.js?v=' + Date.now() + '"><\/script>');</scri
 
   function vistaTicket(t, opts) {
     opts = opts || {};
-    S.vista = 'ticket'; pararPoll(); cerrarModal();
+    S.vista = 'ticket'; S.ticketActual = t; pararPoll(); cerrarModal();
     cabecera(true); pie();
     var staffBox = el('div');
     var envio = opts.tomada ? panelEnvioWhatsApp(t) : null;
